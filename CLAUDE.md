@@ -1,27 +1,30 @@
 # CLAUDE.md: rules for AI coding sessions on Alidade
 
-Read this before writing or changing code in this repo.
+Read this before writing or changing anything in this repo.
 
 ## Project in one line
-Raspberry Pi 5 at the telescope; controls gear over INDI/Alpaca; red HUD in tethered glasses; voice control; works offline. Details: `docs/ARCHITECTURE.md`.
+Job-specific software stacks for smart glasses: read live data from equipment the user owns, show a few fields in a web HUD, speak alerts. First stacks: drone (MAVLink via MAVSDK, PX4 SITL) and astro (ASCOM Alpaca via alpyca, Alpaca simulators). Details: `docs/ARCHITECTURE.md`. History: `docs/TRANSITION.md`.
 
 ## Current stage
-Pre-prototype. Check `CHANGELOG.md` and the latest `docs/devlog/` entry for what exists. Never describe planned features as built.
+Pre-product, no code yet. Check `CHANGELOG.md` and the latest `docs/devlog/` entry for what exists. Never describe planned features as built.
 
 ## Hard rules
-1. **Safety:** no code path may send a command to hardware except through `alidade-guard`. Language-model output is only ever a `TypedIntent`. See `docs/SAFETY.md`.
-2. **Offline first:** mount, camera, solve, stack, HUD, and core voice commands must work with no internet. Claude API is optional, for explanations and troubleshooting.
-3. **Night-safe display:** HUD output is red only. No asset or shader may produce non-zero green or blue.
-4. **No stubs:** do not add empty files, placeholder functions, or `TODO` bodies. A file appears when it works and has a test.
-5. **Measure, don't guess:** latency and performance claims need a test or benchmark in `tests/`.
+1. **Read-only v1:** adapters expose read methods only. No code path writes to a device (D-023, `docs/SAFETY.md`).
+2. **Language models never command hardware.** If control is ever added, it goes through a deterministic guard.
+3. **Offline first:** the read, alert and display loop works with no internet.
+4. **Astro display is red-only.** No asset or style may produce green or blue light in night mode.
+5. **No stubs:** no empty files, placeholder functions or `TODO` bodies. A file appears when it works and has a test.
+6. **Measure, don't guess:** latency and reliability claims need a test or benchmark in `tests/`.
+7. **Public repo:** never write secrets, personal information, pricing, application text or names of people contacted into any file. See `SECURITY.md`.
+8. **Archive is history:** don't build from `docs/archive/`.
 
 ## Layout (grows as code lands)
-- Python 3.12 package in `src/alidade/` (`gateway`, `state`, `guard`, `solve`, `stack`, `voice`, `web`)
-- C++20 compositor in `src/compositor/`
-- Tests in `tests/`, helper scripts in `scripts/`
+- Python 3.12 package in `src/alidade/` (`core`, `stacks/drone`, `stacks/astro`)
+- Web HUD in `hud/` (plain HTML and JavaScript)
+- Tests in `tests/`
 
 ## Working style
 - Small PRs, one topic each, using the commit format in `CONTRIBUTING.md`.
-- Scope- or architecture-changing work adds an entry to `docs/decisions/decision-log.md`.
-- Test against INDI simulators (`indi_simulator_telescope`, `indi_simulator_ccd`) and Alpaca OmniSim before real hardware.
+- Scope or architecture changes add a record in `docs/decisions/`.
+- Test against PX4 SITL and the ASCOM Alpaca simulators before real equipment.
 - Explain changes in plain language in the PR description; the founder reviews every PR.

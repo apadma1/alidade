@@ -1,42 +1,50 @@
 # Alidade
 
-A scope-side Raspberry Pi 5 box that runs a telescope over INDI / ASCOM Alpaca, plate-solves and live-stacks locally, and drives a red-on-black HUD in tethered micro-OLED glasses (VITURE; model choice pending, see D-019). You control it by voice. Core control works with no internet.
+Job-specific software stacks for smart glasses. Each stack connects to equipment the user already owns, shows the few numbers that matter in their line of sight, and speaks up when something needs attention.
+
+The first two stacks are for people whose eyes have to stay off a screen:
+
+| Stack | Who it's for | Reads from | Develop against |
+|---|---|---|---|
+| Drone | Drone pilots who must keep the aircraft in sight | MAVLink, via MAVSDK | PX4 SITL simulator |
+| Astro | Astrophotographers working at the telescope in the dark | ASCOM Alpaca, via alpyca | ASCOM Alpaca simulators |
+
+Both run on one shared core. A new job is a new adapter, a field layout and a set of alert rules, not a new product.
 
 ## Status
 
-**Pre-prototype.** No working code yet. No hardware bought (D-018), so Phase 0 is split in two:
+**Pre-product.** This repository holds the design and decision record. No code is in it yet; code lands here with tests, following the no-stubs rule in [D-016](docs/decisions/legacy-log-D001-D019.md).
 
-**Phase 0a (laptop + simulators):**
-- [ ] INDI telescope + CCD simulators and Alpaca OmniSim running
-- [ ] `alidade-guard` with the 50-case unsafe-command test suite
-- [ ] Offline grammar for 5 intents ("go to M51", "abort", ...)
-- [ ] "Go to M51" → guard → simulated slew → solve → red HUD on a normal monitor, voice p95 latency measured
+The project changed scope in December 2026, from a Raspberry Pi box at the telescope to software stacks for many jobs. [docs/TRANSITION.md](docs/TRANSITION.md) explains what changed, what was retired and what carried over.
 
-**Phase 0b (needs hardware):**
-- [ ] E-01: Pi 5 → VITURE HDMI to USB-C cable → glasses shows an image
-- [ ] E-02: glasses show up in `lsusb`; orientation data streams on the Pi; drift measured over 10 min
-- [ ] The 0a loop shown in the glasses
+## Read next
 
-Progress is logged in [`CHANGELOG.md`](CHANGELOG.md) and [`docs/devlog/`](docs/devlog/). Design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), safety rules: [`docs/SAFETY.md`](docs/SAFETY.md), hardware: [`docs/BOM.md`](docs/BOM.md), decisions: [`docs/decisions/`](docs/decisions/).
+| Document | What it covers |
+|---|---|
+| [docs/TRANSITION.md](docs/TRANSITION.md) | The move from the November "scope-side box" to job stacks |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Shared core, stack anatomy, data contract, quality targets |
+| [docs/SAFETY.md](docs/SAFETY.md) | The read-first rule, and the guard any control path must go through |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Phases and the evidence that ends each one |
+| [docs/decisions/](docs/decisions/) | Architecture decision records (MADR format) |
+| [docs/devlog/](docs/devlog/) | Weekly engineering log |
+| [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | How work is done here, and what never goes in this repo |
 
 ## Planned layout
 
-| Path | Service | Language |
-|---|---|---|
-| `src/alidade/gateway/` | `alidade-gateway`: INDI (:7624) and Alpaca (:11111) adapters | Python 3.12 |
-| `src/alidade/state/` | `alidade-state`: pub/sub + WebSocket state bus (:8765) | Python 3.12 |
-| `src/alidade/guard/` | `alidade-guard`: deterministic intent validator (sun, horizon, meridian, rate, confidence, abort) | Python 3.12 |
-| `src/alidade/solve/` | ASTAP CLI / cedar-solve workers | Python 3.12 |
-| `src/alidade/voice/` | openWakeWord + Vosk/whisper.cpp grammar; Claude API tool-use when online | Python 3.12 |
-| `src/compositor/` | `alidade-hud`: OpenGL ES 3.1 on KMS/DRM, red-only night shader, 3DoF sky labels | C++20 |
-| `tests/` | Simulator integration tests, 50-case unsafe-command suite, latency harness | Python |
+Folders appear when working code and tests land; none of these exist yet.
 
-Folders appear as code lands; nothing here is a stub.
+| Path | Holds |
+|---|---|
+| `src/alidade/core/` | Adapter interface, field mapping, alert engine, WebSocket server |
+| `src/alidade/stacks/drone/` | MAVLink adapter, drone layout and alert rules |
+| `src/alidade/stacks/astro/` | Alpaca adapter, astro layout and alert rules |
+| `hud/` | Web heads-up display and text-to-speech, sized for display glasses and for a phone in landscape |
+| `tests/` | Simulator integration tests, alert-rule tests, latency harness |
 
 ## Safety rule
 
-No language model or voice path commands hardware directly. Every action is a typed intent that `alidade-guard` approves or rejects first.
+Version 1 stacks only read from equipment. Nothing on the glasses, no voice command and no language model sends commands to a drone or a mount. If a stack ever gains a control path, every command goes through a deterministic guard first. See [docs/SAFETY.md](docs/SAFETY.md).
 
 ## License
 
-Not chosen yet (decision D-011: GPL-3.0 vs. Apache-2.0). Until a LICENSE file is added, all rights are reserved.
+Not chosen yet (D-011 is still open). Until a LICENSE file is added, all rights are reserved.

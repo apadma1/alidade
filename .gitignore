@@ -33,7 +33,7 @@ compile_commands.json
 *.ser
 data/
 captures/
-stacks/
+/stacking-output/
 scratch/
 astap_db/
 
@@ -64,3 +64,30 @@ config.local.*
 
 # Note: PNG/JPG are NOT ignored. Docs images and HUD assets must be
 # tracked so the night-mode (red-only) asset check can run on them.
+
+# Added 2026-12-14 (job-stacks transition)
+!.env.example
+*.key
+credentials*.json
+token*.json
+service-account*.json
+Thumbs.db
+desktop.ini
+.ipynb_checkpoints/
+node_modules/
+npm-debug.log*
+
+# Flight logs and telemetry recordings (may contain location data)
+*.ulg
+*.tlog
+*.bin.log
+
+# Media: keep pitch and demo videos out of git
+*.mov
+*.MOV
+*.mp4
+*.zip
+
+# Business material belongs in the private repo, not here
+private/
+business/

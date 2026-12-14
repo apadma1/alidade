@@ -4,7 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dates are real
 
 ## [Unreleased]
 
+### Changed
+- 2026-12-14: Scope changed from the Raspberry Pi scope-side box to job-specific software stacks for smart glasses (D-020). New `README.md`, `docs/TRANSITION.md`, `docs/ARCHITECTURE.md`, `docs/SAFETY.md`, `docs/ROADMAP.md`.
+- 2026-12-14: November design (`ARCHITECTURE`, `BOM`, `SAFETY`) moved to `docs/archive/2026-11-scope-side-box/`.
+- 2026-12-14: Decision log split: D-001 to D-019 kept as `docs/decisions/legacy-log-D001-D019.md`; new decisions one file each in MADR format (D-020 to D-024).
+- 2026-12-14: `CLAUDE.md`, `CONTRIBUTING.md` and `.gitmessage` updated for the new scope.
+
 ### Added
+- 2026-12-14: `SECURITY.md` (what never goes in this public repo, reporting, safeguards) and a pull request checklist.
 - 2026-11-04: Repository created: README, changelog, decision log, devlog template, commit conventions.
 - 2026-11-04: `docs/ARCHITECTURE.md`, `docs/SAFETY.md`, `docs/BOM.md`; decision D-016 (repo layout).
 - 2026-11-04: `CLAUDE.md` rules for AI coding sessions.

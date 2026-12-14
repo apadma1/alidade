@@ -1,93 +1,88 @@
 # Architecture
 
-Status: design only. Nothing below is built yet. Numbers are targets to measure, not results.
+Status: design only. Nothing below is built in this repository yet. Numbers are targets to measure, not results.
 
-## What runs where
-
-```
-Telescope gear (mount, cameras, focuser, filter wheel)
-        │  USB / serial / Wi-Fi
-        ▼
-Raspberry Pi 5 (8 GB, NVMe, Raspberry Pi OS 64-bit)
-  alidade-gateway  talks to gear over INDI (TCP :7624) and ASCOM Alpaca (HTTP :11111)
-  alidade-state    one shared, time-stamped record of everything (WebSocket :8765)
-  alidade-guard    safety checker; the only path to hardware (see SAFETY.md)
-  alidade-solve    works out where the scope points (ASTAP, cedar-solve)
-  alidade-stack    live-stacks frames (Siril or OpenLiveStacker, decision D-010)
-  alidade-voice    wake word → offline speech-to-text → command; Claude API only when online
-  alidade-hud      draws the red display (C++, OpenGL ES 3.1, KMS/DRM, no desktop)
-  alidade-web      audience view for a TV/browser + settings page
-        │ micro-HDMI → VITURE HDMI to USB-C cable (video out)
-        │ cable's USB-A plug → Pi USB (sensor data in, 5 V/1 A power out)
-        ▼
-VITURE glasses: refurbished Pro for v0, Beast for v1 (D-019 pending)
-```
-
-Head orientation is read with XRLinuxDriver (GPL-3.0, wraps VITURE's closed-source library; pin the tested version and turn its usage statistics off). Generic HDMI→USB-C adapters carry video only, so they can't do head tracking. XREAL's sensor path to a Pi is unproven.
-
-Power: the glasses draw from the Pi's USB port. A generic 12 V→5 V converter doesn't do the USB-PD handshake, so the Pi limits USB to 600 mA unless `usb_max_current_enable=1` is set (only with a converter that truly delivers 5 A) or a powered USB hub is used. Boot from NVMe.
-
-## How a command flows
+## Context
 
 ```
-"go to M51" → wake word → speech-to-text → TypedIntent (JSON)
-            → alidade-guard approves or rejects → device adapter → mount
+  Equipment the user owns            Alidade                         What the user sees
+  ───────────────────────            ───────                         ──────────────────
+  Drone (MAVLink over UDP)   ──►  adapter ─┐                      ┌─► Display glasses (web app)
+                                           ├─► core ─► WebSocket ─┤
+  Telescope rig (ASCOM       ──►  adapter ─┘   fields              └─► Phone in landscape
+  Alpaca over HTTP)                            alerts                   + spoken alerts
 ```
 
-The language model can only propose a `TypedIntent`. It never sends anything to hardware.
+The core runs on a computer the user already has next to the equipment: the drone's ground-control phone or laptop, or the telescope's capture computer. Heavy work (flight control, image capture and stacking) stays on the equipment. Alidade only reads, picks out a few numbers and shows them.
+
+## Components
+
+| Component | Responsibility | Notes |
+|---|---|---|
+| Adapter | Connects to one kind of device and emits raw readings | One per protocol. Read-only in v1 (D-023). |
+| Field map | Turns raw readings into named, unit-tagged fields | Declared per stack, not coded |
+| Alert engine | Evaluates rules on fields; raises, repeats and clears alerts | Deterministic, tested per rule |
+| Stream server | Pushes fields and alerts to connected displays over WebSocket | Local network only by default |
+| HUD | Draws the stack's layout and speaks alerts with text-to-speech | Plain HTML and JavaScript (D-021) |
+
+## Anatomy of a stack
+
+A stack is a manifest plus one adapter. Adding a job should not change the core.
+
+| Part | Drone stack | Astro stack |
+|---|---|---|
+| Adapter | MAVSDK (Python) on MAVLink, UDP 14540 | alpyca on ASCOM Alpaca, HTTP 11111 |
+| Simulator | PX4 SITL | ASCOM Alpaca simulators (camera, mount, focuser, weather) |
+| Fields | Height above takeoff, battery %, distance home, ground speed, satellites, flight mode | Exposure progress and frame count, target and tracking state, focuser position, cloud cover, temperature and dew point |
+| Alerts | Battery 30% and 20%; approaching 400 ft AGL; too far from home | Clouds rising; temperature near dew point; sequence finished |
+| Display | High-contrast, large type | Red-only night mode |
+
+## Data contract
+
+The core sends one JSON message per update. Fields carry units so the HUD never guesses.
 
 ```json
 {
-  "intent": "slew_to_target",
-  "target": {"catalog": "M", "id": "51", "ra_deg": 202.4696, "dec_deg": 47.1952},
-  "source": "grammar",
-  "utterance": "go to M fifty one",
-  "confidence": 0.93,
-  "ts": "2026-11-02T03:14:07.512Z"
+  "v": 1,
+  "stack": "drone",
+  "ts": "2026-12-14T03:14:07.512Z",
+  "fields": {
+    "height_m":   {"value": 87.4, "unit": "m"},
+    "battery_pct": {"value": 31, "unit": "%"},
+    "home_dist_m": {"value": 412, "unit": "m"}
+  },
+  "alerts": [
+    {"id": "battery_low_30", "level": "warn", "text": "Battery thirty percent", "active": true}
+  ]
 }
 ```
 
-## State bus topics
+Rules for the contract:
+- `v` changes only on a breaking change; additions are not breaking.
+- Every field has a unit, or `null` for unitless values.
+- Alerts are idempotent: the same `id` stays active until its condition clears, so a display that reconnects shows the right state.
 
-| Topic | Contents |
-|---|---|
-| `device.mount` | RA/Dec, Alt/Az, slewing, tracking, pier side, parked |
-| `device.camera` | exposure progress, gain, sensor temperature |
-| `solve.result` | RA/Dec, rotation, arcsec/pixel, solve time, ok |
-| `stack.frame` | frame count, total integration, HFR, preview image URL |
-| `guide.stats` | RMS RA/Dec/total, star lost |
-| `focus.metric` | HFR, FWHM, focuser position |
+## Quality targets
 
-## Session states
-
-`IDLE → SLEWING → SOLVING → CENTERING (≤ 3 tries) → TRACKING → SEQUENCING ↔ FOCUSING → IDLE`
-
-Faults (`GUIDE_LOST`, `SOLVE_FAIL`, `CLOUDS`, `DEVICE_DISCONNECT`) each get a HUD card, a spoken message, and a recovery action.
-
-## Display
-
-- 1920×1080 @ 60 Hz to the glasses (the Beast panel is 1920×1200).
-- Two layers: **head-locked** (status panel, alerts, stack thumbnail) and **sky-locked** (labels on stars and objects, placed using the glasses IMU + location + time + a one-star calibration).
-- Sky labels need only rotation tracking (3DoF), because stars are effectively infinitely far away.
-- Night mode: everything is rendered red only. No green or blue pixels, ever.
-- Target: head turn → display update in under 20 ms.
-
-## Latency budget: voice → mount starts moving
-
-| Stage | Offline (ms) | Online via Claude (ms) |
+| Attribute | Target | How it will be checked |
 |---|---|---|
-| Detect end of speech | 300 | 300 |
-| Speech-to-text | 400–900 | 400–900 |
-| Pick the command | 10 | 1,000–2,500 |
-| Safety check | 5 | 5 |
-| Command reaches mount | 50–200 | 50–200 |
-| **Total** | **~0.8–1.4 s** | **~1.8–3.9 s** |
+| Freshness | Device reading to HUD update under 500 ms on a local network | Latency harness in `tests/` |
+| Alert reliability | Every alert rule has a passing test at, above and below its threshold | Unit tests |
+| Offline | Full read, alert and display loop with no internet | Simulator test with networking off |
+| Safety | No code path writes to a device in v1 | Test that the adapters expose no write methods; code review |
+| Privacy | No location, video or session logs leave the user's machine | Design rule; no telemetry in v1 |
 
-## Open questions blocking the design
+## Display targets
 
-- E-01: do the glasses show video from the Pi through the VITURE cable?
-- E-02: do the glasses show up in `lsusb`, and how much does the orientation drift?
-- Cold: no glasses maker publishes behavior below 0 °C; Indiana winter nights go lower.
-- D-010: Siril vs. OpenLiveStacker. D-011: license. D-019: v0 glasses.
-- Hardware is on hold (D-018); everything above E-01 is built and tested on a laptop with simulators first.
-- `alidade-web` on port 80 needs extra Linux permissions; may use :8080 instead.
+- **Phone first.** A landscape phone shows the same HUD page during development and demos. Demos say plainly that it is the glasses layout running on a phone.
+- **Display glasses next.** Meta's display glasses accept web apps, which is why the HUD is a web page. The device test is a phase gate in the [roadmap](ROADMAP.md).
+- **No camera use in v1.** Neither stack needs the glasses camera, which keeps them on the most open developer path.
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| Glasses makers change or restrict developer access | Keep the HUD a plain web page; phone stays a supported display |
+| A wrong or stale number misleads a pilot | Show data age on every field; alert when the stream stops |
+| Protocol differences across drone and telescope brands | Open protocols only (D-022); one adapter per protocol, not per brand |
+| Scope creep into control | Read-only v1 (D-023); control needs its own decision and the guard |

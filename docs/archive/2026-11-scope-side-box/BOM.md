@@ -1,3 +1,5 @@
+> **Archived (Dec 14, 2026).** This is the November 2026 "scope-side box" design (Raspberry Pi 5 + tethered VITURE glasses + telescope voice control). It was replaced by the job-stacks scope in [D-020](../../decisions/0020-job-stacks-software-company.md). Kept for history; nothing here is the current plan. See [TRANSITION.md](../../TRANSITION.md).
+
 # Bill of materials (pre-funding)
 
 **Status: nothing bought.** Purchases are on hold (D-018). Phase 0a is built on a laptop with simulators. The glasses choice is still open (D-019).
