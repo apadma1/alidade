@@ -1,25 +1,32 @@
-# Safety rules (`alidade-guard`)
+# Safety
 
 Status: rules defined, not yet implemented.
 
-## The one law
+## The rule
 
-Voice and AI produce a **TypedIntent**. Only `alidade-guard` can turn it into a hardware command. There is no other path. The guard is plain, deterministic code: the same input always gives the same answer, and no language model is involved.
+**Version 1 stacks only read.** No code in Alidade v1 sends a command to a drone, mount, camera or any other device. Adapters expose read methods only. ([D-023](decisions/0023-read-only-v1-stacks.md))
 
-## Rules
+This keeps a bug in Alidade from moving anything. The worst case in v1 is a wrong or late number on the display, so the display itself has to make staleness obvious.
 
-| Rule | Check | Result |
-|---|---|---|
-| Sun avoidance | Target or slew path within 30° of the Sun and no solar filter flagged | Reject |
-| Horizon limit | Target altitude below the minimum (default 15°) | Reject, and say when it rises |
-| Meridian flip | Target needs a pier flip mid-sequence | Plan the flip, or reject with a reason |
-| Mount limits | Driver reports a cable-wrap or hard limit | Reject |
-| Rate limit | More than one slew per 5 s | Queue or ask to confirm |
-| Low confidence | Speech confidence below 0.80 on any motion command | Ask "Slew to M51?" before moving |
-| Abort | "Stop", "abort", or the button | Skips every queue; mount stops in < 300 ms |
+## Display safety
 
-## How we prove it
+| Rule | Why |
+|---|---|
+| Every field shows its age, and goes grey after 3 seconds without an update | A pilot must never trust a frozen number |
+| "Stream lost" is a spoken alert | The most important alert is that the others stopped working |
+| Alerts are short and repeat at a fixed interval until cleared | Spoken alerts have to be heard over wind and motors |
+| Drone stack never covers the center of the view | The pilot's job is to see the aircraft |
+| Astro stack renders red only, with no green or blue light | Protects night vision |
 
-- A test suite of 50 deliberately unsafe commands (Sun, below horizon, flips, nonsense). Required result: 100% rejected.
-- Abort timing measured on the INDI simulator and on real hardware.
-- Any change to these rules needs a decision-log entry and must keep the suite at 100%.
+Alidade does not replace a pilot's own instruments or any rule they fly under. The drone stack's 400 ft alert is an aid, not a guarantee of compliance.
+
+## If a control path is ever added
+
+Control needs a new decision record first. Then the November 2026 law applies:
+
+1. Voice, the HUD and any language model can only produce a typed intent. They never talk to a device.
+2. A deterministic guard (plain code, no model, same input gives the same answer) approves or rejects every intent.
+3. Abort skips every queue.
+4. A suite of deliberately unsafe commands must be rejected 100% before the path ships, and stays in CI.
+
+The astro rule table (Sun avoidance, horizon limit, meridian flip, mount limits, rate limit, low confidence, abort) is kept in [archive/SAFETY.md](archive/2026-11-scope-side-box/SAFETY.md) as the starting point.

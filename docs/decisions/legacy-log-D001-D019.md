@@ -1,14 +1,6 @@
----
-title: 12 Decision Log
-type: note
-tags: [alidade, decision]
-created: 2026-10-29
-updated: 2026-11-02
-status: evergreen
-related: ["[[05_Technical_Architecture]]", "[[02_Company_Brief]]"]
-summary: Permanent ADR-style log of strategic and technical decisions, including corrections made during the 2026-11-02 technical expansion.
----
-# 12 · Decision Log
+> **Legacy log.** Decisions D-001 to D-019 from the November 2026 scope, kept as written. From D-020 on, each decision is its own file in this folder ([README](README.md)). Entries superseded by the Dec 2026 transition are listed in the README.
+
+# Decision log (legacy, D-001 to D-019)
 
 Format: **ID · date · title.** Context → options → decision → consequences → owner → status.
 
